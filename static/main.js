@@ -199,8 +199,12 @@ function render(){
   stopMap?.()
   const active=tab()
   $('nav').innerHTML=Object.entries(tabs).map(([key,label])=>`<a href="#${key}" ${active===key?'aria-current="page"':''}>${i(key,17)}${label}</a>`).join('')
-  $('#tools').innerHTML=`<button data-action="guide" class="help" aria-label="Lab guide">${i('book',17)}<span>Lab guide</span></button><button class="profile" data-action="profile" aria-label="Profile and sign in" title="${lab.name||'Guest session'}"><span>${lab.name?lab.name[0].toUpperCase():i('user',17)}</span>${i('down',14)}</button>`
+  const profileButton=lab.guest_only
+    ? '<button class="link" data-action="temporary">Guest demo</button>'
+    : `<button class="profile" data-action="profile" aria-label="Profile and sign in" title="${lab.name||'Guest session'}"><span>${lab.name?lab.name[0].toUpperCase():i('user',17)}</span>${i('down',14)}</button>`
+  $('#tools').innerHTML=`<button data-action="guide" class="help" aria-label="Lab guide">${i('book',17)}<span>Lab guide</span></button>`+profileButton
   main.innerHTML=({overview,simulator,log:ledger,policies})[active]()
+  if(lab.guest_only)main.insertAdjacentHTML('beforeend','<p class="note">Temporary guest session. Export your events before leaving. History may reset when the server sleeps or restarts.</p>')
   if(active==='overview')stopMap=mountMap($('.map-panel'),current())
   document.title=tabs[active]+' — ZERO TRACE'
 }
@@ -267,6 +271,7 @@ function csv(){
 const confirmReset=seed=>dialog(seed?'Restore sample data?':'Clear history?',`<p>This permanently removes your lab’s current activity and locks. ${seed?'A fresh set of example events will appear.':''} Your policies stay the same.</p><div class="row">${action('close','Cancel')}${action(seed?'doReset':'doErase',seed?'Restore':'Clear','','btn danger')}</div>`)
 const refreshTable=()=>$('#results').innerHTML=table(true)
 const actions={
+  temporary:()=>dialog('Temporary guest session','<p>This hosted demo uses temporary storage. History and policies can reset when the server sleeps or restarts. Export a CSV to keep your results. The local edition supports saved profiles.</p>'),
   retry:()=>request(), close:()=>modal.close(),guide,export:csv,
   profile:()=>profile(),register:()=>profile(true),signout:()=>request('signout'),
   run:()=>request('run',{scenario},()=>replay(lab.events.at(-1).run)),

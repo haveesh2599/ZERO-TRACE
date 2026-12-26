@@ -69,7 +69,7 @@ class ApiTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.config = patch.dict(app.config, DATABASE=str(Path(folder.name) / "test.db"),
-                                 TESTING=True, SECURE=False)
+                                 TESTING=True, SECURE=False, GUEST_ONLY=False)
         self.config.start()
         self.addCleanup(self.config.stop)
         self.c = app.test_client()
@@ -89,6 +89,16 @@ class ApiTests(unittest.TestCase):
             with self.c.get(url) as response:
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("nosniff", response.headers["X-Content-Type-Options"])
+
+    def test_hosted_guest_mode(self):
+        with patch.dict(app.config, GUEST_ONLY=True, SECURE=True):
+            self.assertTrue(self.c.get("/health").get_json()["guest_only"])
+            self.assertTrue(self.state().get_json()["guest_only"])
+            for operation in ("register", "signin", "signout"):
+                self.assertEqual(self.post(operation).status_code, 403)
+            self.assertEqual(self.post("run", scenario="burst").status_code, 200)
+            new = app.test_client().get("/api/state", headers=HEADERS, base_url="https://localhost")
+            self.assertIn("Secure", new.headers["Set-Cookie"])
 
     def test_session_isolation_and_unlock(self):
         result = self.post("run", scenario="burst").get_json()

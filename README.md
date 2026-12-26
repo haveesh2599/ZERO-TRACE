@@ -62,6 +62,10 @@ Run with the same Python environment used to install Flask. The suite checks the
 
 ## Hosting notes
 
+[Deploy a free guest demo on Render](https://render.com/deploy?repo=https://github.com/haveesh2599/ZERO-TRACE)
+
+The included Blueprint sets ZERO_GUEST_ONLY=1 and ZERO_HTTPS=1. It disables profile creation and login on the public demo. Each visitor has a separate temporary lab. Download the CSV before leaving because a restart, redeploy or spin-down clears SQLite storage on the free plan. See [Render free service limits](https://render.com/docs/free). The health endpoint is /health.
+
 The Python app serves both the site and API. For a small hosted demo use a Python web service with a writable, persistent disk and one application instance. Set ZERO_DB to a private database path on that disk, outside static. Configure HTTPS and set ZERO_HTTPS=1 for secure cookies. Leave ZERO_HTTPS unset for local HTTP.
 
 Example start command on a Linux host with PORT supplied by the host and HTTPS terminated by its proxy.

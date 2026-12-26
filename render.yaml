@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: zero-trace-lab
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: waitress-serve --listen=0.0.0.0:$PORT app:app
+    healthCheckPath: /health
+    envVars:
+      - key: ZERO_GUEST_ONLY
+        value: "1"
+      - key: ZERO_HTTPS
+        value: "1"
+      - key: PYTHON_VERSION
+        value: "3.13.9"

@@ -15,6 +15,7 @@ from engine import OPTIONS, SCENARIOS, cleanup, new_lab, record, simulate
 app = Flask(__name__)
 app.config.update(MAX_CONTENT_LENGTH=4096,
                   DATABASE=os.getenv("ZERO_DB", str(Path(app.instance_path) / "lab.db")),
+                  GUEST_ONLY=os.getenv("ZERO_GUEST_ONLY") == "1",
                   SECURE=os.getenv("ZERO_HTTPS") == "1")
 TTL = 7 * 86400
 DUMMY = generate_password_hash(secrets.token_urlsafe(32))
@@ -52,6 +53,11 @@ def headers(response):
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.get("/health")
+def health():
+    return jsonify(status="ok", guest_only=app.config["GUEST_ONLY"])
 
 
 def error(message, code=400):
@@ -109,6 +115,8 @@ def authenticate(db, row, body, now, action):
 
 @app.route("/api/<action>", methods=["GET", "POST"])
 def api(action):
+    if app.config["GUEST_ONLY"] and action in ("register", "signin", "signout"):
+        return error("Profiles are disabled on this temporary demo.", 403)
     if request.headers.get("X-Zero-Trace") != "lab" or request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
         return error("Use the application on the same origin.", 403)
     if (action == "state") != (request.method == "GET"):
@@ -148,7 +156,7 @@ def api(action):
                 if problem:
                     return problem
             db.execute("UPDATE labs SET data=?, seen=? WHERE id=?", (json.dumps(lab), now, row["id"]))
-            response = jsonify(**lab, now=now, name=row["name"])
+            response = jsonify(**lab, now=now, name=row["name"], guest_only=app.config["GUEST_ONLY"])
             if token != request.cookies.get("zt"):
                 response.set_cookie("zt", token, secure=app.config["SECURE"], httponly=True,
                                     samesite="Strict", max_age=TTL)
