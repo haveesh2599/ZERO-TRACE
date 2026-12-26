@@ -1,5 +1,6 @@
 import {icon as i} from './icons.js'
 import {mountMap} from './map.js'
+import * as account from './identity.js'
 
 const $=s=>document.querySelector(s)
 const main=$('#main'), modal=$('dialog')
@@ -55,7 +56,7 @@ async function request(key='state',body={},after){
   try{
     const response=await fetch('/api/'+key,{
       method:key==='state'?'GET':'POST',
-      headers:{'Content-Type':'application/json','X-Zero-Trace':'lab'},
+      headers:{'Content-Type':'application/json','X-Zero-Trace':'lab',...await account.authorization()},
       body:key==='state'?undefined:JSON.stringify(body)
     })
     const json=await response.json()
@@ -68,7 +69,7 @@ async function request(key='state',body={},after){
     after?.()
   }catch(e){
     const message=e.message||'Could not reach the server.'
-    if(!lab)main.innerHTML=`<section class="panel content"><h2>Lab unavailable</h2><p>Check the Flask server and try again.</p>${action('retry','Reconnect','reset')}</section>`
+    if(!lab)main.innerHTML=`<section class="panel content"><h2>Lab unavailable</h2><p>${esc(message)}</p><div class="row">${action('retry','Reconnect','reset')}${account.signedIn()?action('logout','Return to guest lab'):''}</div></section>`
     if(modal.open)$('#error').textContent=message
     else toast(message)
   }finally{
@@ -199,12 +200,15 @@ function render(){
   stopMap?.()
   const active=tab()
   $('nav').innerHTML=Object.entries(tabs).map(([key,label])=>`<a href="#${key}" ${active===key?'aria-current="page"':''}>${i(key,17)}${label}</a>`).join('')
-  const profileButton=lab.guest_only
+  const profileButton=account.enabled()
+    ? (lab.provider?`<button class="profile" data-action="identity" aria-label="Your account"><span>${esc(lab.name[0].toUpperCase())}</span>${i('down',14)}</button>`:
+       action('identity',account.pending()?'Verify email':'Sign in','','btn access'))
+    : lab.guest_only
     ? '<button class="link" data-action="temporary">Guest demo</button>'
     : `<button class="profile" data-action="profile" aria-label="Profile and sign in" title="${lab.name||'Guest session'}"><span>${lab.name?lab.name[0].toUpperCase():i('user',17)}</span>${i('down',14)}</button>`
   $('#tools').innerHTML=`<button data-action="guide" class="help" aria-label="Lab guide">${i('book',17)}<span>Lab guide</span></button>`+profileButton
   main.innerHTML=({overview,simulator,log:ledger,policies})[active]()
-  if(lab.guest_only)main.insertAdjacentHTML('beforeend','<p class="note">Temporary guest session. Export your events before leaving. History may reset when the server sleeps or restarts.</p>')
+  if(lab.guest_only||lab.provider&&!lab.persistent)main.insertAdjacentHTML('beforeend','<p class="note">Temporary lab history. Export your events before leaving. History may reset when the server sleeps or restarts.</p>')
   if(active==='overview')stopMap=mountMap($('.map-panel'),current())
   document.title=tabs[active]+' — ZERO TRACE'
 }
@@ -243,6 +247,62 @@ function guide(){
     <h3>4 &nbsp; Test recovery</h3><p>Use the Simulator to trigger a lock, wait for expiry, then try a valid login. Clear or restore sample history in Policies. Export filtered records from Event log.</p>
     ${action('close','Got it','','btn primary wide')}`)
 }
+let working=false
+function showAccount(mode='signin'){
+  if(!account.enabled())return
+  if(lab.provider){
+    dialog('Your account',`<h3 class="email">${esc(lab.name)}</h3><p>Signed in with ${lab.provider==='google.com'?'Google':'email and password'}. ${lab.persistent?'Your lab is saved in Firestore.':'Your login is saved in Firebase. Lab history may reset when the server sleeps.'}</p>${action('logout','Sign out','','btn wide')}`)
+    return
+  }
+  if(account.pending()){
+    dialog('Verify your email',`<p>Open the verification link in your email, then return here to continue. Check your spam folder if needed.</p>
+      <div class="stack">${action('verified','I verified my email','check','btn primary wide')}${action('resend','Resend verification email')}${action('logout','Use another account','','link center')}</div>`)
+    return
+  }
+  const register=mode==='register',reset=mode==='reset'
+  const google=`<button class="btn wide google" data-action="google"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.75h3.56c2.09-1.92 3.28-4.74 3.28-8.08Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.67l-3.56-2.75c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9Z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.82 6.05l3.66 2.84C6.71 7.29 9.14 5.36 12 5.36Z"/></svg>Continue with Google</button>`
+  dialog(reset?'Reset password':register?'Create an account':'Sign in to ZERO TRACE',`
+    <p>${reset?'Enter the email you use to sign in.':account.configured()?'Open your private cloud lab. Guest activity stays separate.':'Open your own lab. Your Firebase account persists, but demo history is temporary.'}</p>
+    ${reset?'':google+'<div class="or">or use email</div>'}
+    <form id="firebase-form" data-mode="${mode}" method="post">
+      <label>Email<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label>
+      ${reset?'':`<label>Password<input type="password" name="password" required minlength="${register?12:1}" maxlength="128" placeholder="${register?'At least 12 characters':'Enter your password'}" autocomplete="${register?'new-password':'current-password'}"></label>`}
+      ${register||reset?'':action('forgot','Forgot password?','','link forgot')}
+      <button class="btn primary wide">${reset?'Send reset link':register?'Create account':'Sign in'}</button>
+    </form>
+    ${action(register||reset?'identity':'join',register||reset?'Back to sign in':'Create an account','','link center')}
+    <p id="account-message" role="status"></p>`)
+}
+async function identify(mode,fields){
+  if(working||busy)return
+  working=true
+  const message=$('#account-message')
+  if(message)message.textContent='Please wait…'
+  if($('#error'))$('#error').textContent=''
+  try{
+    await account.authenticate(mode,fields)
+    if(mode==='reset'||mode==='resend'){
+      if(mode==='resend')showAccount()
+      const el=$('#account-message')||$('#error')
+      if(el)el.textContent=mode==='reset'?'If this email has an account, check your inbox for a reset link.':'Verification email sent.'
+      return
+    }
+    if(account.pending()){showAccount();return}
+    // Drop the previous identity's data, including open dialogs and filters.
+    modal.close()
+    lab=null
+    page=0;query='';status='All';hours=24
+    stopMap?.()
+    main.innerHTML='<p>Opening your lab…</p>'
+    $('#tools').innerHTML=''
+    await request('state',{},()=>toast(mode==='logout'?'Signed out.':'Signed in.'))
+  }catch(e){
+    if(message)message.textContent=''
+    if(account.pending()&&mode==='register')showAccount()
+    if(modal.open)$('#error').textContent=account.friendly(e)
+    else toast(account.friendly(e))
+  }finally{working=false}
+}
 function profile(register=false){
   if(lab.name){
     dialog('Your profile',`<h3>${lab.name}</h3><p>Your lab is saved on this server. Sign out to start a new guest session.</p>${action('signout','Sign out','','btn wide')}`)
@@ -271,8 +331,10 @@ function csv(){
 const confirmReset=seed=>dialog(seed?'Restore sample data?':'Clear history?',`<p>This permanently removes your lab’s current activity and locks. ${seed?'A fresh set of example events will appear.':''} Your policies stay the same.</p><div class="row">${action('close','Cancel')}${action(seed?'doReset':'doErase',seed?'Restore':'Clear','','btn danger')}</div>`)
 const refreshTable=()=>$('#results').innerHTML=table(true)
 const actions={
+  identity:()=>showAccount(),join:()=>showAccount('register'),forgot:()=>showAccount('reset'),
+  google:()=>identify('google'),logout:()=>identify('logout'),verified:()=>identify('check'),resend:()=>identify('resend'),
   temporary:()=>dialog('Temporary guest session','<p>This hosted demo uses temporary storage. History and policies can reset when the server sleeps or restarts. Export a CSV to keep your results. The local edition supports saved profiles.</p>'),
-  retry:()=>request(), close:()=>modal.close(),guide,export:csv,
+  retry:()=>boot(), close:()=>modal.close(),guide,export:csv,
   profile:()=>profile(),register:()=>profile(true),signout:()=>request('signout'),
   run:()=>request('run',{scenario},()=>replay(lab.events.at(-1).run)),
   invalid:()=>request('manual',{valid:false}),valid:()=>request('manual',{valid:true}),
@@ -310,6 +372,11 @@ document.addEventListener('click',e=>{
   if(d.unlock)request('unlock',{key:d.unlock},()=>toast('Lock removed.'))
 })
 document.addEventListener('submit',e=>{
+  if(e.target.id==='firebase-form'){
+    e.preventDefault()
+    identify(e.target.dataset.mode,Object.fromEntries(new FormData(e.target)))
+    return
+  }
   if(e.target.id!=='auth')return
   e.preventDefault()
   request(e.target.dataset.mode,Object.fromEntries(new FormData(e.target)),()=>toast('Your profile is open.'))
@@ -340,4 +407,12 @@ setInterval(()=>{
     $('#attempts').textContent=count+' / '+lab.policy.limit
   }
 },1000)
-request()
+async function boot(){
+  try{await account.prepare()}
+  catch{
+    main.innerHTML=`<section class="panel content"><h2>Could not load sign-in</h2><p>Check your internet connection and try again.</p>${action('retry','Retry','reset')}</section>`
+    return
+  }
+  await request()
+}
+boot()

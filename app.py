@@ -11,11 +11,14 @@ from flask import Flask, jsonify, request, send_from_directory
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from engine import OPTIONS, SCENARIOS, cleanup, new_lab, record, simulate
+import cloud
 
 app = Flask(__name__)
 app.config.update(MAX_CONTENT_LENGTH=4096,
                   DATABASE=os.getenv("ZERO_DB", str(Path(app.instance_path) / "lab.db")),
                   GUEST_ONLY=os.getenv("ZERO_GUEST_ONLY") == "1",
+                  FIREBASE=cloud.configuration(),
+                  FIRESTORE=os.getenv("ZERO_FIRESTORE") == "1",
                   SECURE=os.getenv("ZERO_HTTPS") == "1")
 TTL = 7 * 86400
 DUMMY = generate_password_hash(secrets.token_urlsafe(32))
@@ -40,11 +43,18 @@ def connect():
 
 @app.after_request
 def headers(response):
+    csp = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'"
+    if app.config["FIREBASE"]:
+        domain = "https://" + app.config["FIREBASE"]["authDomain"]
+        csp += ("; script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com"
+                "; connect-src 'self' https://*.googleapis.com https://www.gstatic.com " + domain +
+                "; frame-src 'self' https://accounts.google.com https://www.google.com " + domain)
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     response.headers.update({
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'",
+        "Content-Security-Policy": csp,
         "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
     })
     return response
@@ -57,7 +67,13 @@ def index():
 
 @app.get("/health")
 def health():
-    return jsonify(status="ok", guest_only=app.config["GUEST_ONLY"])
+    return jsonify(status="ok", guest_only=app.config["GUEST_ONLY"] and not app.config["FIREBASE"],
+                   firebase=bool(app.config["FIREBASE"]), firestore=app.config["FIRESTORE"])
+
+
+@app.get("/auth-config")
+def auth_config():
+    return jsonify(firebase=app.config["FIREBASE"], firestore=app.config["FIRESTORE"])
 
 
 def error(message, code=400):
@@ -115,7 +131,7 @@ def authenticate(db, row, body, now, action):
 
 @app.route("/api/<action>", methods=["GET", "POST"])
 def api(action):
-    if app.config["GUEST_ONLY"] and action in ("register", "signin", "signout"):
+    if (app.config["GUEST_ONLY"] or app.config["FIREBASE"]) and action in ("register", "signin", "signout"):
         return error("Profiles are disabled on this temporary demo.", 403)
     if request.headers.get("X-Zero-Trace") != "lab" or request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
         return error("Use the application on the same origin.", 403)
@@ -124,6 +140,21 @@ def api(action):
     body = {} if action == "state" else request.get_json(silent=True)
     if not isinstance(body, dict):
         return error("Expected JSON.")
+    identity = None
+    if "Authorization" in request.headers:
+        scheme, _, bearer = request.headers["Authorization"].partition(" ")
+        config = app.config["FIREBASE"]
+        if not config or scheme.lower() != "bearer":
+            return error("Invalid authentication method.", 401)
+        try:
+            identity = cloud.verify(bearer, config["projectId"])
+            uid, email, provider = identity
+            if app.config["FIRESTORE"]:
+                lab = cloud.firestore(bearer, config["projectId"], uid, action, body, adjust)
+                return jsonify(**lab, now=int(time.time()), name=email, provider=provider,
+                               guest_only=False, persistent=True)
+        except cloud.CloudError as exc:
+            return error(str(exc), exc.status)
     db = connect()
     try:
         with db:
@@ -135,9 +166,17 @@ def api(action):
             db.execute("DELETE FROM attempts WHERE since < ?", (now - 600,))
             token = request.cookies.get("zt")
             row = db.execute("SELECT l.* FROM labs l JOIN sessions s ON l.id=s.lab WHERE token=?", (token,)).fetchone()
-            if not row and action != "state":
+            if identity:
+                # Never bind a Firebase lab to the ambient guest cookie.
+                marker = "fb:" + uid
+                row = db.execute("SELECT * FROM labs WHERE name=?", (marker,)).fetchone()
+                if row is None:
+                    db.execute("INSERT INTO labs (name,data,seen) VALUES (?,?,?)",
+                               (marker, json.dumps(new_lab(now)), now))
+                    row = db.execute("SELECT * FROM labs WHERE name=?", (marker,)).fetchone()
+            elif not row and action != "state":
                 return error("Session expired. Reload to open your lab.", 401)
-            if not row or action in ("register", "signin", "signout"):
+            elif not row or action in ("register", "signin", "signout"):
                 if action in ("signin", "register"):
                     lab_id, problem = authenticate(db, row, body, now, action)
                     if problem:
@@ -156,6 +195,9 @@ def api(action):
                 if problem:
                     return problem
             db.execute("UPDATE labs SET data=?, seen=? WHERE id=?", (json.dumps(lab), now, row["id"]))
+            if identity:
+                return jsonify(**lab, now=now, name=email, provider=provider,
+                               guest_only=False, persistent=False)
             response = jsonify(**lab, now=now, name=row["name"], guest_only=app.config["GUEST_ONLY"])
             if token != request.cookies.get("zt"):
                 response.set_cookie("zt", token, secure=app.config["SECURE"], httponly=True,

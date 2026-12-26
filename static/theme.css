@@ -252,3 +252,14 @@ form input{display:block;width:100%;padding:12px;margin-top:7px;font-weight:400}
   .metric-bottom svg{max-width:44%}.choice small{font-size:11px}.field{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.btn.access{color:var(--lime);background:#1b2619;border-color:#3e532b;height:34px;font-weight:600}
+.btn.access:hover{border-color:var(--lime)}
+.btn.google{background:#fafafa;color:#17191b;min-height:44px;font-weight:600}
+.btn.google:hover{background:#e6e9eb}
+.or{display:flex;align-items:center;gap:11px;color:var(--muted);font-size:12px;margin:18px 0}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--edge)}
+.forgot{margin:-4px 0 16px auto}
+.email{overflow-wrap:anywhere}
+#account-message:empty{display:none}
+#account-message{color:var(--lime);font-size:13px}
+@media(max-width:365px){.tools{gap:9px}.btn.access{padding-inline:7px}.help{padding-right:8px}}

@@ -60,6 +60,18 @@ python -m unittest -v
 
 Run with the same Python environment used to install Flask. The suite checks the lock threshold, expiry boundary, distinct sources, recovery, isolation, profiles, input validation, reset and retention. For manual UI checks, try a narrow phone, tablet and desktop. Open the map, run each scenario, filter the log, inspect CSV and verify that an active lock survives a page reload.
 
+## Firebase sign-in
+
+The server can enable Google and verified email accounts alongside guest labs. Without Firebase settings the original local profile mode and hosted guest mode still work. Install requirements.txt before enabling Firebase.
+
+1. Create a dedicated Firebase project on Spark and register a web app. Enable Authentication with Google and Email/Password. Set a support email for Google. Under Authentication settings add the exact deployment hostname to Authorized domains, for example `zero-trace-lab.onrender.com`. For local testing add `localhost` and use that hostname.
+2. Copy the web app's projectId, appId and apiKey to the server environment variables `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID` and `FIREBASE_API_KEY`. These are browser configuration values. Never provide a service account key or OAuth client secret. Set `ZERO_HTTPS=1` only on the HTTPS deployment. Leave `ZERO_GUEST_ONLY=1` on the public service to disable legacy passwords if Firebase is unconfigured.
+3. For permanent lab history create the default Firestore database in production mode. Review firestore.rules before applying it to the dedicated project with `firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`. Never replace an unrelated project's rules. Each verified user can read and update only their own lab document.
+4. Set `ZERO_FIRESTORE=1` and a stable private `ZERO_LAB_KEY` with at least 32 random bytes in your hosting environment once the database and rules are ready. Keep this server secret out of Git, client code and chat. Losing it invalidates existing snapshots. When Firestore is off, Firebase identities persist but SQLite lab history can reset on free hosting.
+5. Check /health and test Google, sign-out, verified email registration, password reset and a second account. Signed-in labs are separate from the guest session. The Firebase Web SDK uses session persistence. Flask validates the ID token and project, then uses the verified UID for lab access. No Firebase passwords are sent to Flask.
+
+The simulation uses fictional data only. Firebase handles real sign-in failures and abuse protection independently. The event log shows simulated activity, never Google credentials or login attempts.
+
 ## Hosting notes
 
 [Deploy a free guest demo on Render](https://render.com/deploy?repo=https://github.com/haveesh2599/ZERO-TRACE)
