@@ -1,0 +1,30 @@
+// Compact original line icons, all on a 24-unit grid.
+const paths = {
+  overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  simulator: 'M9 3h6m-5 0v7L3.8 19a1.3 1.3 0 0 0 1.2 2h14a1.3 1.3 0 0 0 1.2-2L14 10V3M8 14h8',
+  log:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
+  policies:'M12 2 3.5 5.5v6Q4 18 12 22q8-4 8.5-10.5v-6ZM8.5 12l2.4 2.4 4.8-5',
+  down:'m6 9 6 6 6-6', right:'m9 6 6 6-6 6', left:'m15 6-6 6 6 6',
+  arrow:'M4 12h16m-6-6 6 6-6 6', close:'M6 6l12 12M6 18 18 6',
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2',
+  book:'M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-1c0-7 16-7 16 0v1',
+  export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  activity:'M2 12h5l3-9 4 18 3-9h5',
+  check:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-13 0 3 3 5-6',
+  alert:'M10.7 4Q12 2 13.3 4L22 19q.5 2-1.5 2h-17q-2 0-1.5-2ZM12 9v5m0 3v.2',
+  block:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM6 6l12 12',
+  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-6 4-6 16 0 20 6-4 6-16 0-20Z',
+  burst:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  spray:'M11 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM2 20v-1c0-6 12-6 12 0v1m1-15a3.5 3.5 0 0 1 0 7m2 3q5 0 5 5',
+  travel:'M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  play:'M6 4 20 12 6 20Z', plus:'M5 12h14M12 5v14', minus:'M5 12h14',
+  reset:'M3 5v6h6M3 11a9 9 0 1 1 2 7',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
+  expand:'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6',
+  info:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 16v-5m0-3v-.2',
+  cross:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM2 12h5m10 0h5M12 2v5m0 10v5',
+  key:'M13 10a5.5 5.5 0 1 0-3 3l4 4 2-2 2 2-2 2 2 2h3v-3z',
+  bolt:'M14 2 4 14h7l-1 8 10-12h-7Z'
+}
+export const icon=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${name==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
